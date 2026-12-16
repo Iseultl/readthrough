@@ -73,10 +73,6 @@ include { FILTER_ORPHAN_CDS } from './modules/filter_orphan_cds'
 include { AGAT_SPLITGFF } from './modules/agat_splitgff'
 include { RELOCATE_TRANSCRIPTS } from './modules/relocate_transcripts'
 include { SPLITFASTA } from './modules/splitfasta'
-// Batched per-scaffold stages (see modules/scaffold_batches.nf): one job per
-// hash bucket of scaffolds instead of one job per scaffold, to avoid tens of
-// thousands of short SLURM jobs on small-scaffold genomes. The mammal/model
-// pipelines keep the original single-file modules.
 include { AGAT_GFF2GTF_BATCH } from './modules/scaffold_batches'
 include { CLEAN_GTF_BATCH } from './modules/scaffold_batches'
 include { RECODE_TGA_BATCH } from './modules/scaffold_batches'
@@ -102,21 +98,10 @@ def get_chr_name(file) {
     return file.getBaseName().replaceFirst(/\.fa$|\.gtf$/, '')
 }
 
-// Number of hash buckets the per-scaffold stages are grouped into
-// (modules/scaffold_batches.nf). Each per-scaffold stage runs once per bucket
-// and loops over its scaffolds inside the job (sequential loop, so peak
-// memory is unchanged). For large genomes with few big scaffolds most buckets
-// stay empty and behaviour is ~one job per scaffold, as before.
 def scaffoldBatchCount() {
     return (params.scaffold_batches ?: 24) as int
 }
 
-// Group a channel of per-scaffold files into hash buckets (see above).
-// Bucket key = hash of the file base name (per-scaffold stages name every
-// file after its scaffold). Stateless, so no ordering assumption is made on
-// the lazy channels; the key only needs to partition the channel — stages do
-// not need to share buckets. Emits: tuple(val bucket, list of files), one
-// item per non-empty bucket.
 def batchByScaffold(ch) {
     def K = scaffoldBatchCount()
     return ch
@@ -131,14 +116,6 @@ workflow {
         return
     }
     printHeader()
-
-    // Scaffold batching: the per-scaffold stages below run via the batched
-    // modules (modules/scaffold_batches.nf, GFFREAD_CHR) grouped by
-    // batchByScaffold() — see the helper definitions above. This avoids tens
-    // of thousands of short SLURM jobs on small-scaffold genomes
-    // (Cylindrotheca: 2,534 scaffolds -> ~15k jobs before the per-part geneid
-    // stages). Every batched process still emits the same per-scaffold output
-    // files, so all downstream name/id derivation is unaffected.
 
     // Step -1: Handle zipped input files
     input_files = Channel.of(
@@ -194,12 +171,9 @@ workflow {
     gff_files_ch = gff_files_ch.flatten()
 
     // Step 3: Run AGAT_GFF2GTF in parallel to standardise each GFF file
-    // (batched: scaffold_batches jobs, each looping over its bucket; the glob
-    // emit carries one List per job, flatten back to per-scaffold files)
     gtf_files_ch = AGAT_GFF2GTF_BATCH(batchByScaffold(gff_files_ch)).gtf_file.flatten()
 
     // Create a channel of cleaned GTF files for downstream processing
-    // (batched, flattened as above)
     split_gff_dir_ch = CLEAN_GTF_BATCH(batchByScaffold(gtf_files_ch)).cleaned_gtf.flatten()
     
     // Create paired channels for GTF and FASTA files
@@ -227,34 +201,18 @@ workflow {
     relocated_gtf_val = relocated_gtf.first()
 
     // Step 7: GFFREAD — pass batches of paired (gtf, fasta) scaffolds.
-    // The pair for each scaffold stays in the same bucket (grouped AFTER the
-    // combine, so both files of a matched pair travel together).
-    // The bucket's gtf and fasta files are merged into ONE list input —
-    // two list inputs in one process collide at staging time (see
-    // modules/gffread_chr.nf); the job re-pairs them by filename.
-    // Note: 1-parameter map closures with explicit list indexing — this Nextflow
-    // version passes a combine's 3-element tuple item to the map closure as a
-    // single list argument, which multi-parameter closures cannot be dispatched
-    // against (MissingMethodException at MapOp).
     gffread_batches = paired_ch
         .map { item ->
             tuple(((item[0] as String).hashCode() % scaffoldBatchCount()).abs(), item[1], item[2])
         }
         .groupTuple()
         .map { item ->
-            // NOTE: groupTuple() is COLUMN-WISE — for 3-tuples it emits
-            // (key, List<value1>, List<value2>), NOT (key, List<(v1,v2)>).
-            // So item[1] is the bucket's gtf files, item[2] the fasta files.
             def gtfs = item[1].toList()
             def fastas = item[2].toList()
-            // GFFREAD_CHR takes ONE list input (two list inputs in one process
-            // are avoided; see modules/gffread_chr.nf); the job re-pairs
-            // gtf<->fasta by filename.
             tuple(item[0], gtfs + fastas)
         }
     gffread_out = GFFREAD_CHR(gffread_batches)
-    // Glob emit -> one List of per-scaffold files per batch job; flatten back
-    // to a per-scaffold channel (consumed by recode, secissearch and logos).
+    // Emit transcripts as a single channel of files (one per scaffold)
     transcripts_ch = gffread_out.transcripts.flatten()
 
     // Step 10. Recode all transcripts (batched)
@@ -299,10 +257,10 @@ workflow {
     filtered_secis = FILTER_SECIS(merged_secis_gff)
 
     // Step 21: Combine ORFsearch results with filtered SECISearch results
-    ORFsearch_SECIS = COMBINE_ORFSECIS(ORFsearch_SECIS, merged_secis_gff, filtered_secis, params.species_name)
+    ORFsearch_result = COMBINE_ORFSECIS(ORFsearch_result, merged_secis_gff, filtered_secis, params.species_name)
 
     // Step 22: Add ORFsearch filtering
-    ORFsearch_result = ORFSEARCH_FILTERING(ORFsearch_SECIS, genome_gtf_unzipped)
+    ORFsearch_result = ORFSEARCH_FILTERING(ORFsearch_result, genome_gtf_unzipped)
 
     ORFsearch_result.view { item -> "Combined ORFsearch and SECISearch results: ${item}" }
     workflowCompletionMessage()
