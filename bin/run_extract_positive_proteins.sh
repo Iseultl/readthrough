@@ -210,23 +210,29 @@ PYEOF
 
 # run_gffread_batch <dir> <sc_*.gff ...> — one gffread call per batch of
 # scaffolds (re-paired by filename, like the pipeline's GFFREAD_CHR),
-# appending to <dir>/transcripts.fa
+# appending to <dir>/transcripts.fa.
+# NOTE: gffread only honours the FIRST -g option (later ones are silently
+# ignored), so the batch's per-scaffold genome files are concatenated into a
+# single genome FASTA and passed as one -g.
 run_gffread_batch() {
   local t="$1"; shift
-  local args=() g s
+  local g s batchgenome="$t/batch_genome.fa"
+  : > "$batchgenome"
   for g in "$@"; do
     s=$(basename "$g" .gff | sed 's/^sc_//')
     if [[ -f "$t/pf_$s.fa" ]]; then
-      args+=(-g "$t/pf_$s.fa")
+      cat "$t/pf_$s.fa" >> "$batchgenome"
     fi
   done
   if ! singularity exec -B "$t" -B /no_backup "$SIF_GFFREAD" \
-        gffread -F -w "$t/part.fa" "${args[@]}" "$@" \
+        gffread -F -w "$t/part.fa" -g "$batchgenome" "$@" \
         >> "$t/gffread.out" 2>&1; then
     return 1
   fi
   cat "$t/part.fa" >> "$t/transcripts.fa"
-  rm -f "$t/part.fa"
+  # remove the .fai too: a stale index from the previous batch's genome file
+  # makes gffread look up this batch's scaffolds in the wrong index
+  rm -f "$t/part.fa" "$batchgenome" "${batchgenome}.fai"
 }
 
 process_species() {
