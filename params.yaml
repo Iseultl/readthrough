@@ -1,7 +1,7 @@
-lyric_gtf : "/no_backup/rg/references/species/Leishmania_donovani.5661/GCF_000227135.1/LyRic_complete.gff.gz"
-genome_fasta : "/no_backup/rg/references/species/Leishmania_donovani.5661/GCF_000227135.1/GCF_000227135.1_ASM22713v2_genomic.fna.gz"
-genome_gtf : "/no_backup/rg/references/species/Leishmania_donovani.5661/GCF_000227135.1/GCF_000227135.1_ASM22713v2_genomic.gff.gz"
-species_name : "Leishmania_donovani.5661"
+lyric_gtf : "/no_backup/rg/ileahy/Human_Analysis/gencode.v50.primary_assembly.annotation.gff3.gz"
+genome_fasta : "/no_backup/rg/ileahy/Human_Analysis/GRCh38.primary_assembly.genome.fa.gz"
+genome_gtf : "/no_backup/rg/ileahy/Human_Analysis/gencode.v50.primary_assembly.annotation.gff3.gz"
+species_name : "Homo_sapiens.9606"
 
 
 # Production settings
@@ -10,6 +10,6 @@ max_cpus: 4  # Reduced for dev mode
 max_memory: '16GB'  # Reduced for dev mode
 
 # Optional: Add these if you want to customize the output directory
-output_dir: "/no_backup/rg/ileahy/Leishmania_donovani/ORFsearch"  # Local output directory
-geneid_param: "/no_backup/rg/references/species/Leishmania_donovani.5661/GCF_000227135.1/Leishmania_donovani_5661_lyric.geneid.edit.param"  # Update to your geneid parameter file location
+output_dir: "/no_backup/rg/ileahy/Human_Analysis/gencodeV50"  # Local output directory
+geneid_param: "${projectDir}/human3iso.param"
 
