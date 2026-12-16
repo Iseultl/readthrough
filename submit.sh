@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #SBATCH --no-requeue
-#SBATCH --mem 4G
+#SBATCH --mem 16G
 #SBATCH -p genoa64
 #SBATCH --qos=pipelines
 #SBATCH --output=/no_backup/rg/ileahy/logs/nf_Hamiltosporidium_tvaerminnensis_%A.out   # log per job

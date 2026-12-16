@@ -172,15 +172,21 @@ workflow {
     // )
 
     // Step 0.2: Run Secmarker
-    secmarker_results = RUN_SECMARKER(genome_fasta_unzipped)
+    // secmarker_results = RUN_SECMARKER(genome_fasta_unzipped)
 
     // Step 0.3: Remove orphan CDS records from the LyRic GFF (transdecoder
     // ORF scans with .pN parents and no transcript line; gffread would
     // otherwise materialize them as spurious CDS-only transcripts)
-    lyric_gtf_clean = FILTER_ORPHAN_CDS(lyric_gtf_unzipped)
+    // selenoprofiles_results = RUN_SELENOPROFILES(
+    //    genome_fasta_unzipped,
+    //    genome_gtf_unzipped,
+    //    params.species_name
+    // )
+    // secmarker_results = RUN_SECMARKER(genome_fasta_unzipped)
+    // lyric_gtf_clean = FILTER_ORPHAN_CDS(lyric_gtf_unzipped)
 
     // Step 1: Split GTF/GFF
-    split_results = AGAT_SPLITGFF(lyric_gtf_clean)
+    split_results = AGAT_SPLITGFF(lyric_gtf_unzipped)
 
     // Step 2: Collect all .gff files from the output directory
     gff_files_ch = split_results.gff_files
@@ -293,6 +299,8 @@ workflow {
 
     // Step 21: Combine ORFsearch results with filtered SECISearch results
     ORFsearch_result = COMBINE_ORFSECIS(ORFsearch_result, merged_secis_gff, filtered_secis, params.species_name)
+
+    // Add ORFsearch filtering
     ORFsearch_result.view { item -> "Combined ORFsearch and SECISearch results: ${item}" }
     workflowCompletionMessage()
 }
