@@ -3,8 +3,8 @@
 #SBATCH --mem 16G
 #SBATCH -p genoa64
 #SBATCH --qos=pipelines
-#SBATCH --output=/no_backup/rg/ileahy/logs/nf_Hamiltosporidium_tvaerminnensis_%A.out   # log per job
-#SBATCH --error=/no_backup/rg/ileahy/logs/nf_Hamiltosporidium_tvaerminnensis_%a.err   # error log
+#SBATCH --output=/no_backup/rg/ileahy/logs/nf_GENCODEv50_%A.out   # log per job
+#SBATCH --error=/no_backup/rg/ileahy/logs/nf_GENCODEv50_%a.err   # error log
  
 # Configure bash
 set -e          # exit immediately on error
