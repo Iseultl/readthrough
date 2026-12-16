@@ -10,7 +10,7 @@ process concat_SECIS_ORFsearch {
     
 
     output:
-    path "ORFsearch.result"
+    path "ORFsearch_SECIS.result"
 
     script:
     """
@@ -19,6 +19,6 @@ process concat_SECIS_ORFsearch {
         --ORFsearch ${orfsearch_result} \\
         --all_secis ${merged_secis_gff} \\
         --filtered_secis ${filtered_secis} \\
-        --output ORFsearch.result
+        --output ORFsearch_SECIS.result
     """
 }

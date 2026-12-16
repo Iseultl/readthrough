@@ -95,6 +95,7 @@ include { COMBINE_ORFSECIS } from './modules/combine_orfsecis'
 include { CREATE_README } from './modules/create_readme'
 include { RUN_SELENOPROFILES } from './modules/run_selenoprofiles'
 include { RUN_SECMARKER } from './modules/run_secmarker'
+include { ORFSEARCH_FILTERING } from './modules/orfsearch_filtering'
 
 // Helper function to extract chromosome name (without extension)
 def get_chr_name(file) {
@@ -298,9 +299,11 @@ workflow {
     filtered_secis = FILTER_SECIS(merged_secis_gff)
 
     // Step 21: Combine ORFsearch results with filtered SECISearch results
-    ORFsearch_result = COMBINE_ORFSECIS(ORFsearch_result, merged_secis_gff, filtered_secis, params.species_name)
+    ORFsearch_SECIS = COMBINE_ORFSECIS(ORFsearch_SECIS, merged_secis_gff, filtered_secis, params.species_name)
 
-    // Add ORFsearch filtering
+    // Step 22: Add ORFsearch filtering
+    ORFsearch_result = ORFSEARCH_FILTERING(ORFsearch_SECIS, genome_gtf_unzipped)
+
     ORFsearch_result.view { item -> "Combined ORFsearch and SECISearch results: ${item}" }
     workflowCompletionMessage()
 }

@@ -24,8 +24,6 @@ Inputs
                    transcript and exon features with gene_id and transcript_id.
 --orfsearch        ORFsearch .result CSV (1-based transcript coordinates; ORF ends
                    exclude the stop codon).
---sec-transcripts  Optional: known selenoprotein transcript IDs, one per line, used
-                   only for the summary (positive controls).
 
 Output (<outdir>/<prefix>_annotated.tsv)
 ------
@@ -52,8 +50,7 @@ Example
 -------
 python orfsearch_filtering.py \\
     --genome-gtf gencode.v47.annotation.gtf --orfsearch ORFsearch_SECIS.result \\
-    --sec-transcripts sel_transcripts.txt \\
-    --outdir results_human --prefix human
+    --outdir results_human
 """
 
 import argparse
@@ -214,9 +211,7 @@ def parse_args(argv=None):
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--genome-gtf", required=True)
     ap.add_argument("--orfsearch", required=True)
-    ap.add_argument("--sec-transcripts")
-    ap.add_argument("--outdir", default=".")
-    ap.add_argument("--prefix", default="orfsearch")
+
     return ap.parse_args(argv)
 
 
@@ -262,55 +257,10 @@ def main(argv=None):
                                 np.where(side == "upstream", o["re_score_start"] < o_ref_start, False))
     orf["extension_bp"], orf["extension_novel_bp"] = novel_extension_bp(orf, has_re, exons)
     orf["exon_overlap_pass"] = orf["extension_novel_bp"] > 0
-    orf["tga_genomic"] = g["tga"]
-    orf["og_start_genomic"] = g["og_score_start"]
-    orf["og_end_genomic"] = g["og_score_end"]
-    orf["ref_og_start_genomic"] = o_ref_start * sign
-    orf["ref_og_end_genomic"] = o_ref_end * sign
-    orf["re_start_genomic"] = g["re_score_start"]
-    orf["re_end_genomic"] = g["re_score_end"]
-
-    pos_cols = ["tga_genomic", "og_start_genomic", "og_end_genomic", "ref_og_start_genomic", "ref_og_end_genomic",
-                "re_start_genomic", "re_end_genomic"]
-    orf[pos_cols] = orf[pos_cols].round().astype("Int64")
-    os.makedirs(args.outdir, exist_ok=True)
-    path = os.path.join(args.outdir, f"{args.prefix}_annotated.tsv")
+    
     tests = ["extension_pass", "exon_overlap_pass"]
-    orf[orig_cols + ["gene_id", "gene_name", "chrom", "strand", "extension_side"] + pos_cols
-        + ["extension_bp", "extension_novel_bp"] + tests].to_csv(path, sep="\t", index=False)
-
-    # ---------------------------------------------------------------- summary
-    u = orf.drop_duplicates("transcript_name")
-    lines = [f"ORFsearch transcripts: {len(u)}",
-             f"  analysed (in genome GTF): "
-             f"{u['gene_id'].notna().sum()}",
-             f"  with a mapped recoded ORF: {u['re_start_genomic'].notna().sum()}",
-             "  extension side: " + ", ".join(f"{k} {v}" for k, v in
-                                               u["extension_side"].value_counts().items())]
-    lines += [f"  {c}: {u[c].sum()} transcripts in {u.loc[u[c], 'gene_id'].nunique()} genes" for c in tests]
-    lines.append("  both: " + str((u[tests[0]] & u[tests[1]]).sum())
-                 + "; either: " + str((u[tests[0]] | u[tests[1]]).sum()))
-    if args.sec_transcripts:
-        sec = {ln.strip() for ln in open(args.sec_transcripts) if ln.strip()}
-        u = u.assign(is_sec=u["transcript_name"].isin(sec))
-        s = u[u["is_sec"]]
-        genes = u[u["gene_id"].isin(s["gene_id"].dropna())]
-        per_gene = genes.groupby("gene_name").agg(sec_tx=("is_sec", "sum"), all_tx=("is_sec", "size"))
-        lines += ["", f"Known Sec transcripts: {len(sec)} listed, {len(s)} in ORFsearch, "
-                      f"{s['gene_id'].notna().sum()} analysed"]
-        for c, short in zip(tests, ["ext", "exon"]):
-            per_gene[f"{short}_sec"] = genes[genes["is_sec"]].groupby("gene_name")[c].sum()
-            per_gene[f"{short}_all"] = genes.groupby("gene_name")[c].sum()
-            lines.append(f"  {c}: {s[c].sum()} Sec transcripts pass; genes recalled "
-                         f"{(per_gene[f'{short}_sec'] > 0).sum()}/{len(per_gene)} by a listed Sec "
-                         f"transcript, {(per_gene[f'{short}_all'] > 0).sum()}/{len(per_gene)} by any transcript")
-        lines.append(f"  either test: {(s[tests[0]] | s[tests[1]]).sum()} Sec transcripts pass")
-        lines.append(per_gene.fillna(0).astype(int).to_string())
-    text = "\n".join(lines) + "\n"
-    print(text)
-    with open(os.path.join(args.outdir, f"{args.prefix}_summary.txt"), "w") as fh:
-        fh.write(text)
-
+    orf[orig_cols + ["gene_id", "gene_name", "chrom", "strand", "extension_side"]
+        + ["extension_bp", "extension_novel_bp"] + tests].to_csv("ORFsearch.result", sep="\t", index=False)
 
 if __name__ == "__main__":
     main()
