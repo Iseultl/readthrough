@@ -1,5 +1,5 @@
-process orfsearch_filtering {
-    tag "Filtering ORFsearch results with genomic annotations"
+process ORFSEARCH_FILTERING {
+    tag "ORFsearch results with genomic annotations"
     label 'python'
     memory '8GB'
 
