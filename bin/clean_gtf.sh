@@ -20,11 +20,6 @@ NF < 9 {
     next
 }
 
-# Skip mitochondrial chromosome
-$1 == "MT" || $1 == "chrM" || $1 == "M" {
-    next
-}
-
 # Skip Selenocysteine features <- some transcripts are dropped by gffread when Selenocystene is present
 $3 == "Selenocysteine" {
     next

@@ -3,7 +3,9 @@ process RELOCATE_TRANSCRIPTS {
     label 'python'
     cpus 1
     time '1h'
-    memory '8GB'
+    memory { 4.GB * task.attempt }
+    errorStrategy 'retry'
+    maxRetries 3
 
     input:
     path cleaned_gtf

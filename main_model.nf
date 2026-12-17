@@ -55,6 +55,93 @@ def workflowCompletionMessage() {
     """
 }
 
+// Unique transcript ids of the input annotation, mapped to their scaffold
+def readInputTranscripts(annotation) {
+    def seqidById = [:]
+    annotation.eachLine { line ->
+        def f = line.startsWith('#') ? [] : line.split('\t')
+        if (f.size() >= 9) {
+            def ids = []
+            def gtfId = f[8] =~ /transcript_id "([^"]+)"/
+            if (gtfId.find()) {
+                ids << gtfId.group(1)
+            } else if (f[2] in ['transcript', 'mRNA', 'mrna']) {
+                def gffId = f[8] =~ /(?:^|;)\s*ID=([^;]+)/
+                if (gffId.find()) ids << gffId.group(1)
+            } else if (f[2] == 'exon') {
+                def parent = f[8] =~ /(?:^|;)\s*Parent=([^;]+)/
+                if (parent.find()) ids.addAll(parent.group(1).split(','))
+            }
+            ids.each { id -> if (!seqidById.containsKey(id)) seqidById[id] = f[0] }
+        }
+    }
+    return seqidById
+}
+
+// Unique values of the transcript_name column of the final table (csv or tsv)
+def readFinalTranscripts(table) {
+    def ids = new HashSet()
+    def sep = ','
+    def col = 0
+    table.eachLine { line, n ->
+        if (n == 1) {
+            sep = line.contains('\t') ? '\t' : ','
+            col = Math.max(line.split(sep, -1).collect { it.replace('"', '') }.indexOf('transcript_name'), 0)
+        } else if (line) {
+            def f = line.split(sep, -1)
+            if (f.size() > col) ids << f[col].replace('"', '')
+        }
+    }
+    return ids
+}
+
+// Per-transcript facts from the gffread fasta, mirroring recode_any_TGA.py:
+// longer than the limit -> skipped, else case-sensitive search for "TGA"
+def gffreadStats(fastas, limit) {
+    return fastas
+        .splitFasta(record: [id: true, seqString: true])
+        .reduce([ids: new HashSet(), tooLong: new HashSet(), noTga: new HashSet()]) { acc, r ->
+            acc.ids << r.id
+            if (r.seqString.length() > limit) acc.tooLong << r.id
+            else if (!r.seqString.contains('TGA')) acc.noTga << r.id
+            acc
+        }
+}
+
+def accountingRow(label, value) {
+    return String.format('    %-52s %,10d', label, value)
+}
+
+// Transcript count summary; fastaScaffolds is null when every scaffold has sequence
+def transcriptAccountingMessage(inputs, gffread, finalIds, fastaScaffolds, limit) {
+    def noFasta = fastaScaffolds == null ? 0 : inputs.count { _id, seqid -> !(seqid in fastaScaffolds) }
+    def lostAtGffread = inputs.size() - gffread.ids.size()
+    def missing = gffread.ids.findAll { !(it in finalIds) }
+    def missingTooLong = missing.count { it in gffread.tooLong }
+    def missingNoTga = missing.count { it in gffread.noTga }
+    def lines = [
+        '    ========================================',
+        '    Transcript accounting',
+        '    ========================================',
+        accountingRow('Input transcripts:', inputs.size()),
+        accountingRow('Lost before/at gffread:', lostAtGffread)
+    ]
+    if (fastaScaffolds != null) lines << accountingRow('   on scaffolds with no genome FASTA:', noFasta)
+    lines += [
+        accountingRow('   dropped by gffread (other/malformed):', lostAtGffread - noFasta),
+        accountingRow('Output by gffread:', gffread.ids.size()),
+        accountingRow('Missing from final table:', missing.size()),
+        accountingRow("   longer than recode limit (${limit} bp):", missingTooLong),
+        accountingRow('   no TGA in sequence:', missingNoTga),
+        accountingRow('   other (has TGA, lost after geneid):', missing.size() - missingTooLong - missingNoTga),
+        accountingRow('No-TGA transcripts that DID reach final table:', gffread.noTga.count { it in finalIds }),
+        accountingRow('Final table transcripts:', finalIds.size()),
+        accountingRow('   of which not in gffread output:', finalIds.count { !(it in gffread.ids) }),
+        '    ========================================'
+    ]
+    return '\n' + lines.join('\n') + '\n'
+}
+
 
 // Load modules
 include { DOWNLOAD_TAXID } from './modules/download_taxid'
@@ -124,7 +211,8 @@ workflow {
     relocated_gtf_val = relocated_gtf.first()
     
     // Step 7. Recode all transcripts 
-    recoded_transcripts = RECODE_TGA(gffread_outputs.transcripts)
+    def recode_limit = 100000
+    recoded_transcripts = RECODE_TGA(gffread_outputs.transcripts, recode_limit)
 
     // Step 8. Split recoded transcripts if too large
     split_transcripts_ch = SPLIT_IF_TOO_LARGE(recoded_transcripts).split_fasta.flatten()
@@ -159,6 +247,14 @@ workflow {
 
     // Step 21: Combine ORFsearch results with filtered SECISearch results
     ORFsearch_result = COMBINE_ORFSECIS(ORFsearch_result, merged_secis_gff, filtered_secis, params.species_name)
+
+    // Log how many transcripts reach each stage and why the rest were lost
+    downloaded_files.gff.map { readInputTranscripts(it) }
+        .combine(gffreadStats(gffread_outputs.transcripts, recode_limit))
+        .combine(ORFsearch_result.map { [ids: readFinalTranscripts(it)] })
+        .subscribe { inputs, gff, fin ->
+            log.info transcriptAccountingMessage(inputs, gff, fin.ids, null, recode_limit)
+        }
 
     workflowCompletionMessage()
 }
