@@ -3,7 +3,9 @@ process FILTER_FINAL_TABLE {
     label 'python'
     cpus 1
     time '2h'
-    memory '4GB'
+    memory { 4.GB * task.attempt }
+    errorStrategy 'retry'
+    maxRetries 3
     
     input:
     path("ORFsearch.filter")
