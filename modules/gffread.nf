@@ -4,7 +4,9 @@ process GFFREAD {
     tag { "gffread" }
     label 'gffread'
     cpus 1
-    memory '4GB'
+    memory { 4.GB * task.attempt }
+    errorStrategy 'retry'
+    maxRetries 2
     time '1h'
 
     input:

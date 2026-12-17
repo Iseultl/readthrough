@@ -2,7 +2,9 @@
 
 process SPLITFASTA {
     tag { "${genome_fasta.getBaseName()}" }
-    memory '4GB'
+    memory { 4.GB * task.attempt }
+    errorStrategy 'retry'
+    maxRetries 4
     label 'splitfasta'
     
     input:
